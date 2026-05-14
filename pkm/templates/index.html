@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>PKM — Cloudflare Email</title>
+  <style>
+    :root { --bg:#0f1419; --card:#1a2332; --b:#2d3a4f; --txt:#e7ecf3; --muted:#8b9caf; --ok:#3ecf8e; --err:#ff6b6b; --acc:#5b9cf8; }
+    * { box-sizing: border-box; }
+    body { font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--txt); margin: 0; line-height: 1.45; }
+    header { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--b); background: var(--card); }
+    h1 { font-size: 1.15rem; font-weight: 600; margin: 0; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 0.35rem; }
+    main { max-width: 1100px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+    .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    section { background: var(--card); border: 1px solid var(--b); border-radius: 10px; padding: 1rem 1.1rem; }
+    section h2 { font-size: 0.95rem; margin: 0 0 0.85rem; color: var(--acc); font-weight: 600; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.25rem; }
+    input, select, textarea { width: 100%; padding: 0.45rem 0.55rem; border-radius: 6px; border: 1px solid var(--b); background: var(--bg); color: var(--txt); font-size: 0.9rem; margin-bottom: 0.6rem; }
+    textarea { min-height: 72px; resize: vertical; }
+    button, .btn { background: var(--acc); color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.9rem; font-weight: 500; }
+    button.danger { background: var(--err); }
+    button.secondary { background: var(--b); color: var(--txt); }
+    .flash { padding: 0.65rem 0.85rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.88rem; white-space: pre-wrap; }
+    .flash.success { background: rgba(62,207,142,0.15); border: 1px solid var(--ok); }
+    .flash.danger { background: rgba(255,107,107,0.12); border: 1px solid var(--err); }
+    .flash.warning { background: rgba(255,193,7,0.12); border: 1px solid #ffc107; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--b); }
+    th { color: var(--muted); font-weight: 500; }
+    .mono { font-family: ui-monospace, monospace; font-size: 0.78rem; }
+    .warn { color: var(--err); font-size: 0.85rem; margin-bottom: 1rem; }
+    small.hint { color: var(--muted); font-size: 0.75rem; display: block; margin-top: -0.4rem; margin-bottom: 0.5rem; }
+    .row-flex { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PKM — Email Cloudflare</h1>
+    <p class="sub">Tạo alias, gửi SMTP (Resend/Mailgun), form đăng ký (Selenium). Chỉ chạy local — không đưa ra internet nếu chưa bảo mật.</p>
+  </header>
+  <main>
+    {% if err_cfg %}<p class="warn">{{ err_cfg }}</p>{% endif %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for cat, msg in messages %}
+          <div class="flash {{ cat }}">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    {% if cfg %}
+    <p class="sub" style="margin-bottom:1rem;">
+      Domain: <strong class="mono">{{ cfg.domain }}</strong> —
+      Forward mặc định: <strong class="mono">{{ cfg.default_destination_email }}</strong><br/>
+      Pass ghi chú (đăng ký web): <strong class="mono">{{ cfg.signup_password }}</strong>
+      <span class="sub"> — mặc định Anpkm@2026; đổi bằng DEFAULT_SIGNUP_PASSWORD trong .env</span>
+    </p>
+    {% endif %}
+
+    {% if cfg and dash_links %}
+    <section style="margin-bottom:1rem;border-color:#3d5a80;">
+      <h2>Cloudflare Dashboard — domain của bạn</h2>
+      <p class="sub" style="margin-bottom:0.75rem;">Đăng nhập <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener" style="color:var(--acc);">dash.cloudflare.com</a> trước, rồi mở link:</p>
+      <ul style="margin:0;padding-left:1.2rem;font-size:0.85rem;line-height:1.8;">
+        <li><a href="{{ dash_links.zone_overview }}" target="_blank" rel="noopener" style="color:var(--acc);">Tổng quan zone</a></li>
+        <li><a href="{{ dash_links.email_routing }}" target="_blank" rel="noopener" style="color:var(--acc);">Email → Email Routing</a></li>
+        <li><a href="{{ dash_links.destination_addresses }}" target="_blank" rel="noopener" style="color:var(--acc);">Destination addresses (verify Gmail)</a></li>
+        <li><a href="{{ dash_links.dns }}" target="_blank" rel="noopener" style="color:var(--acc);">DNS</a></li>
+        <li><a href="{{ dash_links.api_tokens }}" target="_blank" rel="noopener" style="color:var(--acc);">API Tokens</a></li>
+      </ul>
+    </section>
+    {% endif %}
+
+    <div class="grid">
+      <section>
+        <h2>Tạo một alias</h2>
+        <small class="hint">Điền <strong>mẫu</strong> hoặc <strong>tên cố định</strong> (ô dưới). Nếu có mẫu thì ưu tiên mẫu. Mẫu: <span class="mono">pkm{rand}2026</span>, <span class="mono">tiktok{rand8}{year}</span>, <span class="mono">pkm***2026</span> — mỗi <span class="mono">*</span> một ký tự ngẫu nhiên.</small>
+        <form method="post">
+          <input type="hidden" name="action" value="create"/>
+          <label>Mẫu local-part (tuỳ chọn)</label>
+          <input name="create_rule" placeholder="vd. pkm{rand}2026" {% if not cfg %}disabled{% endif %}/>
+          <label>Độ dài <span class="mono">{rand}</span> (1–32)</label>
+          <input name="create_rule_rand_len" type="number" min="1" max="32" value="6" {% if not cfg %}disabled{% endif %}/>
+          <label>Hoặc phần trước @ (cố định)</label>
+          <input name="local_part" placeholder="alice — bỏ trống nếu dùng mẫu" {% if not cfg %}disabled{% endif %}/>
+          <label>Forward tới (tuỳ chọn)</label>
+          <input name="destination" placeholder="mặc định từ .env"/>
+          <button type="submit" {% if not cfg %}disabled{% endif %}>Tạo</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>Sinh ngẫu nhiên</h2>
+        <small class="hint">Có ô <strong>Mẫu</strong> → tạo theo mẫu. Để trống mẫu → kiểu + tiền tố như cũ.</small>
+        <form method="post">
+          <input type="hidden" name="action" value="random"/>
+          <label>Mẫu local-part (tuỳ chọn, nhiều bản)</label>
+          <input name="local_rule" placeholder="vd. tiktok{rand}2026 hoặc pkm***2026"/>
+          <label>Độ dài <span class="mono">{rand}</span> khi không ghi số trong mẫu (1–32)</label>
+          <input name="rule_rand_len" type="number" min="1" max="32" value="6"/>
+          <label>Số lượng (tối đa 100)</label>
+          <input name="count" type="number" min="1" max="100" value="5"/>
+          <label>Kiểu (khi không dùng mẫu)</label>
+          <select name="style">
+            <option value="word">word</option>
+            <option value="name">name</option>
+            <option value="random">random</option>
+            <option value="hex">hex</option>
+          </select>
+          <label>Tiền tố local-part (khi không dùng mẫu)</label>
+          <input name="random_prefix" placeholder="vd. pkm — ghép trước phần ngẫu nhiên"/>
+          <label>Forward tới</label>
+          <input name="destination_random" placeholder=".env nếu để trống"/>
+          <button type="submit" {% if not cfg %}disabled{% endif %}>Tạo hàng loạt</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>Gửi email (SMTP)</h2>
+        <p class="sub" style="font-size:0.8rem;">Cấu hình <span class="mono">SMTP_*</span> trong .env (Resend / Mailgun).</p>
+        <form method="post">
+          <input type="hidden" name="action" value="send_smtp"/>
+          <label>Tới</label>
+          <input name="smtp_to" placeholder="someone@example.com" required/>
+          <label>Tiêu đề</label>
+          <input name="smtp_subject" value="Test PKM"/>
+          <label>Nội dung</label>
+          <textarea name="smtp_body">Thư thử từ PKM.</textarea>
+          <button type="submit" class="secondary">Gửi</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>Form đăng ký (Selenium)</h2>
+        <small class="hint">Mỗi site khác HTML — điền CSS selector đúng (F12 → Copy selector). Cần Chrome. Headless có thể bị một số site chặn.</small>
+        <form method="post">
+          <input type="hidden" name="action" value="selenium"/>
+          <label>URL trang đăng ký</label>
+          <input name="reg_url" placeholder="https://..."/>
+          <label>Email dùng đăng ký</label>
+          <input name="reg_email" placeholder="alias@yourdomain.com"/>
+          <label>Mật khẩu form (để trống = {{ cfg.signup_password if cfg else 'Anpkm@2026' }})</label>
+          <input name="reg_password" type="password" placeholder="tuỳ chọn"/>
+          <label>CSS — ô email</label>
+          <input name="css_email" value="#email"/>
+          <label>CSS — ô password</label>
+          <input name="css_password" value="input[type=&quot;password&quot;]"/>
+          <label>CSS — nút submit</label>
+          <input name="css_submit" value="button[type=&quot;submit&quot;]"/>
+          <div class="row-flex">
+            <label><input type="checkbox" name="headless" value="1"/> Headless</label>
+          </div>
+          <button type="submit" class="secondary">Mở trình duyệt & điền</button>
+        </form>
+      </section>
+    </div>
+
+    {% if cfg %}
+    <section style="margin-top:1rem;border:1px solid var(--err);">
+      <h2 style="color:var(--err);">Xóa hàng loạt rules (Cloudflare)</h2>
+      <small class="hint">Để trống cả ba = xóa mọi rule không bảo vệ. Có thể kết hợp: ví dụ tiền tố <span class="mono">pkm</span> + hậu tố <span class="mono">2026</span> để xoá đúng “dòng” đã tạo bằng mẫu <span class="mono">pkm{rand}2026</span>. <strong class="mono">team@</strong>, <strong class="mono">admin@</strong> không bị xóa.</small>
+      <form method="post" onsubmit="return confirm('Chắc chắn xóa? Hành động không hoàn tác.');">
+        <input type="hidden" name="action" value="delete_bulk"/>
+        <label>Local-part bắt đầu bằng (tuỳ chọn)</label>
+        <input name="delete_prefix" placeholder="vd. pkm"/>
+        <label>Local-part kết thúc bằng (tuỳ chọn)</label>
+        <input name="delete_suffix" placeholder="vd. 2026"/>
+        <label>Chứa chuỗi (trong email / tên rule, tuỳ chọn)</label>
+        <input name="delete_match" placeholder="vd. tiktok"/>
+        <label>Xác nhận — gõ đúng tên domain</label>
+        <input name="confirm_domain" placeholder="vd. an-terra.com" required class="mono"/>
+        <button type="submit" class="danger">Xóa hàng loạt</button>
+      </form>
+    </section>
+
+    <section style="margin-top:1rem;">
+      <h2>Rules hiện có ({{ rules|length }}{% if rules_hidden %} · {{ rules_hidden }} bảo vệ ẩn{% endif %})</h2>
+      {% if rules_hidden %}
+      <p class="sub" style="margin-bottom:0.75rem;">Ẩn <strong class="mono">team@</strong>, <strong class="mono">admin@</strong> (và <span class="mono">PROTECTED_EMAIL_LOCALS</span> trong .env) — không hiển thị và không xóa qua trang này. Đổi/xóa trên Cloudflare nếu cần.</p>
+      {% endif %}
+      {% if rules %}
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Email</th><th>Forward</th><th>Bật</th><th>Xóa</th></tr></thead>
+          <tbody>
+            {% for r in rules %}
+            <tr>
+              <td class="mono">{{ r.matcher_value }}</td>
+              <td class="mono">{{ r.destination }}</td>
+              <td>{% if r.enabled %}✓{% else %}—{% endif %}</td>
+              <td>
+                <form method="post" style="margin:0;" onsubmit="return confirm('Xóa rule này?');">
+                  <input type="hidden" name="action" value="delete"/>
+                  <input type="hidden" name="rule_id" value="{{ r.id }}"/>
+                  <button type="submit" class="danger" style="padding:0.25rem 0.5rem;font-size:0.75rem;">Xóa</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="sub">Chưa có rule hoặc không đọc được API.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+  </main>
+</body>
+</html>

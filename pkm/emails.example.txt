@@ -1,0 +1,14 @@
+# File mẫu cho lệnh: python main.py bulk emails.example.txt
+# Mỗi dòng là 1 local-part (phần trước @). Dòng bắt đầu bằng # sẽ bị bỏ qua.
+# Bạn có thể ghi cả email đầy đủ, tool sẽ tự cắt phần trước @.
+
+alice
+bob
+charlie
+support
+contact
+sales
+hello
+admin
+info
+newsletter
